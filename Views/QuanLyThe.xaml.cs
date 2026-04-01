@@ -34,33 +34,55 @@ namespace QuanLyGiuXe.Views
                 });
             };
         }
-        
 
-        private void SaveCard(object sender, RoutedEventArgs e)
+
+        private async void SaveCard(object sender, RoutedEventArgs e)
         {
             string uid = RFIDService.ChuanHoaUID(txtUID.Text);
             string bienSo = txtBienSo.Text;
-            string loaiThe = (cbLoaiThe.SelectedItem as ComboBoxItem).Content.ToString();
 
-            using (SqlConnection conn =
-                new SqlConnection("Server=.;Database=Baixe;Trusted_Connection=True"))
+            // ✅ Check loại thẻ
+            if (cbLoaiThe.SelectedItem == null)
             {
-                conn.Open();
-
-                string query =
-                "INSERT INTO RFIDCards(CardUID,BienSo,LoaiThe) VALUES(@uid,@bs,@lt)";
-
-                SqlCommand cmd = new SqlCommand(query, conn);
-
-                cmd.Parameters.AddWithValue("@uid", uid);
-                cmd.Parameters.AddWithValue("@bs", bienSo);
-                cmd.Parameters.AddWithValue("@lt", loaiThe);
-
-                cmd.ExecuteNonQuery();
-
+                MessageBox.Show("Vui lòng chọn loại thẻ");
+                return;
             }
 
-            MessageBox.Show("Đăng ký thẻ thành công");
+            string loaiThe = (cbLoaiThe.SelectedItem as ComboBoxItem).Content.ToString();
+
+            // ✅ Validate input
+            if (string.IsNullOrWhiteSpace(uid) || string.IsNullOrWhiteSpace(bienSo))
+            {
+                MessageBox.Show("Vui lòng nhập đầy đủ thông tin");
+                return;
+            }
+
+            try
+            {
+                // Use centralized DatabaseService which handles connection selection and diagnostics
+                var db = new DatabaseService();
+
+                // Check existing
+                if (db.CheckCardExists(uid))
+                {
+                    MessageBox.Show("UID đã tồn tại!");
+                    return;
+                }
+
+                // Insert
+                db.ThemThe(uid, bienSo, loaiThe);
+
+                MessageBox.Show("Đăng ký thẻ thành công");
+
+                // Reset form
+                txtUID.Clear();
+                txtBienSo.Clear();
+                cbLoaiThe.SelectedIndex = -1;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Lỗi khi lưu thẻ: " + ex.Message);
+            }
         }
     }
 }

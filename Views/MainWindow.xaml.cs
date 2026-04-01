@@ -59,7 +59,17 @@ namespace QuanLyGiuXe
 							MessageBox.Show("Chưa có biển số!");
 							return;
 						}
-						string bienSoDB = LayBienSoTuUID(uid);
+                        string bienSoDB;
+						try
+						{
+							var db = new DatabaseService();
+							bienSoDB = db.LayBienSoTuUID(uid);
+						}
+						catch (Exception ex)
+						{
+							MessageBox.Show($"Lỗi khi kiểm tra thẻ: {ex.Message}");
+							return;
+						}
 
 						if (bienSo != bienSoDB)
 						{
@@ -163,23 +173,7 @@ namespace QuanLyGiuXe
 			QuanLyThe window = new QuanLyThe();
 			window.ShowDialog();
 		}
-		string LayBienSoTuUID(string uid)
-		{
-			using (SqlConnection conn =
-				new SqlConnection("Server=.;Database=Baixe;Trusted_Connection=True"))
-			{
-				conn.Open();
 
-				string query = "SELECT BienSo FROM RFIDCards WHERE CardUID = @uid";
-
-				SqlCommand cmd = new SqlCommand(query, conn);
-				cmd.Parameters.AddWithValue("@uid", uid);
-
-				var result = cmd.ExecuteScalar();
-
-				return result?.ToString() ?? "";
-			}
-		}
 
 		private bool isSending = false;
 

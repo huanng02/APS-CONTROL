@@ -12,33 +12,65 @@ public class ApiService
 
     public static async Task<string> SendImageAsync(Bitmap bitmap)
     {
-        try
+        if (bitmap == null)
+            return string.Empty;
+
+        string endpoint = ConfigService.GetValue("Api:Endpoint") ?? "http://127.0.0.1:5000/recognize";
+        int timeoutSeconds = 10;
+        var t = ConfigService.GetValue("Api:TimeoutSeconds");
+        if (int.TryParse(t, out var tv)) timeoutSeconds = tv;
+
+        using (var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds)))
         {
-            using (var content = new MultipartFormDataContent())
-            using (var ms = new MemoryStream())
+            try
             {
-                // resize để nhẹ hơn
-                Bitmap resized = new Bitmap(bitmap, new Size(640, 480));
+                using (var content = new MultipartFormDataContent())
+                using (var ms = new MemoryStream())
+                {
+                    using (Bitmap resized = new Bitmap(bitmap, new Size(640, 480)))
+                    {
+                        resized.Save(ms, System.Drawing.Imaging.ImageFormat.Jpeg);
+                    }
 
-                resized.Save(ms, System.Drawing.Imaging.ImageFormat.Jpeg);
-                var byteArray = ms.ToArray();
+                    var byteArray = ms.ToArray();
 
-                var imageContent = new ByteArrayContent(byteArray);
-                imageContent.Headers.ContentType = MediaTypeHeaderValue.Parse("image/jpeg");
+                    var imageContent = new ByteArrayContent(byteArray);
+                    imageContent.Headers.ContentType = MediaTypeHeaderValue.Parse("image/jpeg");
 
-                content.Add(imageContent, "image", "frame.jpg");
+                    content.Add(imageContent, "image", "frame.jpg");
 
-                var response = await client.PostAsync("http://127.0.0.1:5000/recognize", content);
+                    // simple retry once on timeout/network errors
+                    for (int attempt = 0; attempt < 2; attempt++)
+                    {
+                        try
+                        {
+                            var response = await client.PostAsync(endpoint, content, cts.Token).ConfigureAwait(false);
+                            if (!response.IsSuccessStatusCode)
+                                return string.Empty;
 
-                var json = await response.Content.ReadAsStringAsync();
-                var result = JsonConvert.DeserializeObject<PlateResponse>(json);
+                            var json = await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+                            var result = JsonConvert.DeserializeObject<PlateResponse>(json);
+                            return result?.plate ?? string.Empty;
+                        }
+                        catch (TaskCanceledException)
+                        {
+                            if (attempt == 0) continue; // retry once
+                            return string.Empty;
+                        }
+                        catch (HttpRequestException)
+                        {
+                            if (attempt == 0) continue;
+                            return string.Empty;
+                        }
+                    }
 
-                return result.plate;
+                    return string.Empty;
+                }
             }
-        }
-        catch
-        {
-            return "";
+            catch
+            {
+                return string.Empty;
+            }
         }
     }
 }
